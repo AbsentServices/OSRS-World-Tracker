@@ -4,15 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OSRS World Tracker</title>
-
-    <!-- Favicon Links -->
     <link rel="icon" type="image/png" href="/images/icon.png">
     <link rel="apple-touch-icon" href="/images/icon-192.png">
     <link rel="manifest" href="/public/manifest.json">
-
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        /* Custom sleek scrollbars */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
@@ -43,7 +40,7 @@
                     <p id="stat-total-worlds" class="text-2xl font-bold text-slate-100 mt-1">0</p>
                 </div>
                 <div class="p-3 bg-amber-500/10 text-amber-400 rounded-lg border border-amber-500/20">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round5" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 </div>
             </div>
             <div class="bg-slate-800 border border-slate-700/80 rounded-lg p-4 shadow-md flex items-center justify-between">
@@ -66,13 +63,46 @@
             </div>
         </div>
 
+        <!-- Leaderboards & Records Bar -->
+        <div class="bg-slate-800 border border-slate-700/80 rounded-lg p-4 shadow-md grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div class="flex items-center gap-3 bg-slate-900/50 p-3 rounded border border-slate-700/50">
+                <span class="text-xl">🏆</span>
+                <div>
+                    <p class="text-slate-400 uppercase tracking-wider">Peak Concurrent Players</p>
+                    <p id="stat-peak-players" class="font-bold text-amber-400 text-sm mt-0.5">0 (at None)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 bg-slate-900/50 p-3 rounded border border-slate-700/50">
+                <span class="text-xl">🌿</span>
+                <div>
+                    <p class="text-slate-400 uppercase tracking-wider">Quietest World</p>
+                    <p id="stat-quietest-world" class="font-bold text-emerald-400 text-sm mt-0.5">None</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 bg-slate-900/50 p-3 rounded border border-slate-700/50">
+                <span class="text-xl">⚡</span>
+                <div>
+                    <p class="text-slate-400 uppercase tracking-wider">Most Volatile World</p>
+                    <p id="stat-volatile-world" class="font-bold text-rose-400 text-sm mt-0.5">None</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Population Trend Chart Card -->
+        <div class="bg-slate-800 border border-slate-700/80 rounded-lg p-5 shadow-lg">
+            <h2 class="text-sm font-semibold text-amber-400 uppercase tracking-wider mb-3">Live Population Trend</h2>
+            <div class="h-36 w-full">
+                <canvas id="populationChart"></canvas>
+            </div>
+        </div>
+
         <!-- Main Content Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Feed Column -->
             <div class="bg-slate-800 rounded-lg p-5 border border-slate-700 shadow-lg flex flex-col h-[600px]">
                 <h2 class="text-lg font-semibold mb-4 text-amber-400 flex items-center justify-between">
-                    <span>Live Login/Logout Feed</span>
-                    <span class="text-xs font-normal text-slate-400">Net diff &ge; 5</span>
+                    <span>Live Feed & Alerts</span>
+                    <span class="text-xs font-normal text-slate-400">Spikes & Crashes</span>
                 </h2>
                 <div id="logs-container" class="space-y-3 overflow-y-auto pr-2 flex-grow">
                     <p class="text-slate-500 text-sm">Waiting for world state changes...</p>
@@ -81,15 +111,28 @@
 
             <!-- World Listing Column -->
             <div class="lg:col-span-2 bg-slate-800 rounded-lg p-5 border border-slate-700 shadow-lg flex flex-col h-[600px]">
-                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
-                    <h2 class="text-lg font-semibold text-amber-400">World Overview</h2>
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-3 gap-3">
+                    <h2 class="text-lg font-semibold text-amber-400">World Overview <span class="text-xs font-normal text-slate-400">(Click world to copy ::hop)</span></h2>
                     <input type="text" id="world-search" placeholder="Search world, activity, location..." 
-                        class="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 w-full sm:w-72">
+                        class="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 w-full sm:w-64">
                 </div>
+
+                <!-- Advanced Filter Tabs -->
+                <div class="flex flex-wrap gap-2 mb-3 pb-2 border-b border-slate-700/60 text-xs">
+                    <button onclick="setFilter('all')" id="filter-all" class="px-3 py-1 rounded bg-amber-500 text-slate-950 font-semibold transition-colors">All</button>
+                    <button onclick="setFilter('pinned')" id="filter-pinned" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">⭐ Pinned</button>
+                    <button onclick="setFilter('us')" id="filter-us" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">US</button>
+                    <button onclick="setFilter('uk')" id="filter-uk" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">UK</button>
+                    <button onclick="setFilter('germany')" id="filter-germany" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">GER</button>
+                    <button onclick="setFilter('australia')" id="filter-australia" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">AUS</button>
+                    <button onclick="setFilter('crowded')" id="filter-crowded" class="px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors">🔥 Crowded</button>
+                </div>
+
                 <div class="overflow-x-auto overflow-y-auto flex-grow rounded border border-slate-700/50">
                     <table class="w-full text-left text-sm text-slate-300">
                         <thead class="bg-slate-700/50 text-slate-400 sticky top-0 z-10 backdrop-blur-sm">
                             <tr>
+                                <th class="p-3 w-10">⭐</th>
                                 <th class="p-3 cursor-pointer hover:text-amber-400" onclick="sortTable('id')">World ↕</th>
                                 <th class="p-3 cursor-pointer hover:text-amber-400" onclick="sortTable('activity')">Activity / Theme ↕</th>
                                 <th class="p-3">Location</th>
@@ -97,7 +140,7 @@
                             </tr>
                         </thead>
                         <tbody id="world-table-body" class="divide-y divide-slate-700/50">
-                            <tr><td colspan="4" class="p-4 text-center text-slate-500">Loading worlds...</td></tr>
+                            <tr><td colspan="5" class="p-4 text-center text-slate-500">Loading worlds...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -115,11 +158,42 @@
         const statWorlds = document.getElementById('stat-total-worlds');
         const statPlayers = document.getElementById('stat-total-players');
         const statBusiest = document.getElementById('stat-busiest-world');
+        const statPeak = document.getElementById('stat-peak-players');
+        const statQuietest = document.getElementById('stat-quietest-world');
+        const statVolatile = document.getElementById('stat-volatile-world');
 
         let globalWorlds = {};
         let currentSort = { column: 'id', asc: true };
+        let currentFilter = 'all';
+        let pinnedWorlds = JSON.parse(localStorage.getItem('osrs_pinned_worlds')) || [];
 
-        // Fetch Initial State
+        const ctx = document.getElementById('populationChart').getContext('2d');
+        const populationChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Total Players',
+                    data: [],
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { color: 'rgba(51, 65, 85, 0.4)' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+                    y: { grid: { color: 'rgba(51, 65, 85, 0.4)' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+                }
+            }
+        });
+
         fetch('/api/state')
             .then(res => res.json())
             .then(data => {
@@ -128,9 +202,10 @@
                     globalWorlds = data.worlds;
                     updateDashboard(globalWorlds);
                 }
+                if(data.history) updateChart(data.history);
+                if(data.stats) updateLeaderboards(data.stats);
             });
 
-        // Setup WebSocket with Auto-Reconnect
         function connectWebSocket() {
             const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
             const ws = new WebSocket(`${protocol}//${location.host}`);
@@ -152,6 +227,8 @@
                     prependLog(message.data);
                     globalWorlds = message.currentData;
                     updateDashboard(globalWorlds);
+                    if(message.history) updateChart(message.history);
+                    if(message.stats) updateLeaderboards(message.stats);
                 }
             };
         }
@@ -159,9 +236,61 @@
 
         searchInput.addEventListener('input', () => renderTable(globalWorlds));
 
+        function setFilter(filterType) {
+            currentFilter = filterType;
+            ['all', 'pinned', 'us', 'uk', 'germany', 'australia', 'crowded'].forEach(f => {
+                const btn = document.getElementById(`filter-${f}`);
+                if (btn) {
+                    if (f === filterType) {
+                        btn.className = 'px-3 py-1 rounded bg-amber-500 text-slate-950 font-semibold transition-colors';
+                    } else {
+                        btn.className = 'px-3 py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-700 transition-colors';
+                    }
+                }
+            });
+            renderTable(globalWorlds);
+        }
+
+        function togglePin(worldId, event) {
+            event.stopPropagation();
+            const idStr = String(worldId);
+            if (pinnedWorlds.includes(idStr)) {
+                pinnedWorlds = pinnedWorlds.filter(id => id !== idStr);
+            } else {
+                pinnedWorlds.push(idStr);
+            }
+            localStorage.setItem('osrs_pinned_worlds', JSON.stringify(pinnedWorlds));
+            renderTable(globalWorlds);
+        }
+
+        function copyHopCommand(worldId, event) {
+            event.stopPropagation();
+            navigator.clipboard.writeText(`::hop ${worldId}`);
+            const originalText = event.currentTarget.innerText;
+            event.currentTarget.innerText = `Copied!`;
+            setTimeout(() => {
+                event.currentTarget.innerText = `W${worldId}`;
+            }, 1000);
+        }
+
+        function updateChart(history) {
+            populationChart.data.labels = history.map(h => h.time);
+            populationChart.data.datasets[0].data = history.map(h => h.total);
+            populationChart.update();
+        }
+
+        function updateLeaderboards(stats) {
+            statPeak.innerText = `${stats.allTimePeakPlayers.toLocaleString()} (at ${stats.peakTimestamp})`;
+            statQuietest.innerText = stats.quietestWorldToday.id !== 'None' 
+                ? `W${stats.quietestWorldToday.id} (${stats.quietestWorldToday.players} players)` 
+                : 'None';
+            statVolatile.innerText = stats.mostVolatileWorld.id !== 'None' 
+                ? `W${stats.mostVolatileWorld.id} (Δ ${stats.mostVolatileWorld.netChange})` 
+                : 'None';
+        }
+
         function updateDashboard(worlds) {
             lastSyncEl.innerText = `Last synced: ${new Date().toLocaleTimeString()}`;
-            
             const worldIds = Object.keys(worlds);
             statWorlds.innerText = worldIds.length;
 
@@ -180,7 +309,6 @@
 
             statPlayers.innerText = totalPlayers.toLocaleString();
             statBusiest.innerText = busiestId;
-
             renderTable(worlds);
         }
 
@@ -188,10 +316,15 @@
             if (logsContainer.children[0]?.tagName === 'P') logsContainer.innerHTML = '';
             
             const isLogin = log.type === 'LOGIN';
+            const isCrash = log.type === 'CRASH_DROP';
+
+            let bgClass = 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300';
+            if (isCrash) bgClass = 'bg-rose-950/40 border-rose-800/60 text-rose-300';
+            else if (!isLogin) bgClass = 'bg-rose-950/30 border-rose-800/50 text-rose-300';
+
             const card = document.createElement('div');
-            card.className = `p-3 rounded border text-xs flex justify-between items-center animate-fade-in ${
-                isLogin ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'
-            }`;
+            card.className = `p-3 rounded border text-xs flex justify-between items-center ${bgClass}`;
+            
             card.innerHTML = `
                 <div>
                     <span class="font-bold">World ${log.world}</span>
@@ -226,19 +359,26 @@
             
             let keys = Object.keys(worlds).filter(id => {
                 const w = worlds[id];
-                return id.includes(query) || 
-                       w.activity.toLowerCase().includes(query) || 
-                       w.location.toLowerCase().includes(query);
+                const matchesSearch = id.includes(query) || 
+                                      w.activity.toLowerCase().includes(query) || 
+                                      w.location.toLowerCase().includes(query);
+
+                if (!matchesSearch) return false;
+
+                if (currentFilter === 'pinned') return pinnedWorlds.includes(String(id));
+                if (currentFilter === 'us') return w.location.toLowerCase().includes('united states');
+                if (currentFilter === 'uk') return w.location.toLowerCase().includes('united kingdom');
+                if (currentFilter === 'germany') return w.location.toLowerCase().includes('germany');
+                if (currentFilter === 'australia') return w.location.toLowerCase().includes('australia');
+                if (currentFilter === 'crowded') return w.players >= 1500;
+                return true;
             });
 
             keys.sort((a, b) => {
                 let valA = worlds[a][currentSort.column] || a;
                 let valB = worlds[b][currentSort.column] || b;
 
-                if (currentSort.column === 'id') {
-                    valA = parseInt(a, 10);
-                    valB = parseInt(b, 10);
-                } else if (currentSort.column === 'players') {
+                if (currentSort.column === 'id' || currentSort.column === 'players') {
                     valA = parseInt(valA, 10);
                     valB = parseInt(valB, 10);
                 }
@@ -249,17 +389,21 @@
             });
 
             if (keys.length === 0) {
-                tableBody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-500">No matching worlds found.</td></tr>`;
+                tableBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">No matching worlds found.</td></tr>`;
                 return;
             }
 
             keys.forEach(id => {
                 const w = worlds[id];
+                const isPinned = pinnedWorlds.includes(String(id));
                 const capacityPercent = Math.min(Math.round((w.players / 2000) * 100), 100);
                 
                 let playerColor = 'text-emerald-400';
                 let barColor = 'bg-emerald-500';
-                if (w.players >= 1500) {
+                if (w.players >= 1850) {
+                    playerColor = 'text-rose-400 font-bold animate-pulse';
+                    barColor = 'bg-rose-500';
+                } else if (w.players >= 1500) {
                     playerColor = 'text-rose-400 font-bold';
                     barColor = 'bg-rose-500';
                 } else if (w.players >= 800) {
@@ -270,8 +414,20 @@
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-700/30 transition-colors';
                 tr.innerHTML = `
-                    <td class="p-3 font-semibold">World ${id}</td>
-                    <td class="p-3 text-slate-400">${w.activity}</td>
+                    <td class="p-3 text-center">
+                        <button onclick="togglePin('${id}', event)" class="text-slate-500 hover:text-amber-400 transition-colors">
+                            ${isPinned ? '⭐' : '☆'}
+                        </button>
+                    </td>
+                    <td class="p-3 font-semibold">
+                        <button onclick="copyHopCommand('${id}', event)" class="hover:text-amber-400 underline decoration-dotted underline-offset-4" title="Click to copy ::hop ${id}">
+                            W${id}
+                        </button>
+                    </td>
+                    <td class="p-3 text-slate-400">
+                        ${w.activity}
+                        ${w.players >= 1850 ? '<span class="ml-2 px-1.5 py-0.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded text-[10px] font-bold">NEAR FULL</span>' : ''}
+                    </td>
                     <td class="p-3 text-slate-400">${w.location}</td>
                     <td class="p-3 text-right">
                         <div class="flex flex-col items-end">
