@@ -19,6 +19,9 @@ const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
 const DISCORD_CRASH_WEBHOOK = process.env.DISCORD_CRASH_WEBHOOK || DISCORD_WEBHOOK_URL;
 const DISCORD_SPIKE_WEBHOOK = process.env.DISCORD_SPIKE_WEBHOOK || DISCORD_WEBHOOK_URL;
 
+const DISCORD_CRASH_ROLE_ID = process.env.DISCORD_CRASH_ROLE_ID || '';
+const DISCORD_SPIKE_ROLE_ID = process.env.DISCORD_SPIKE_ROLE_ID || '';
+
 const ALERT_THRESHOLD = parseInt(process.env.ALERT_THRESHOLD || '10', 10);
 const POLL_INTERVAL = parseInt(process.env.POLL_INTERVAL_MS || '30000', 10);
 
@@ -224,17 +227,25 @@ function sendDiscordWebhook(log, webhookUrl) {
 
     let color = 0xFFA500;
     let title = `📊 Player Update on World ${log.world}`;
+    let roleId = '';
+
     if (isLogin) {
         color = 0x4CAF50;
         title = `📈 Player Spike on World ${log.world}`;
+        roleId = DISCORD_SPIKE_ROLE_ID;
     } else if (isCrash) {
         color = 0xF44336;
         title = `🚨 Potential World Crash / Lag Drop on World ${log.world}`;
+        roleId = DISCORD_CRASH_ROLE_ID;
     }
 
-    const embed = {
+    const payload = {
         username: 'OSRS World Monitor',
         avatar_url: 'https://oldschool.runescape.wiki/images/f/f6/Coins_detail.png',
+        ...(roleId ? {
+            content: `<@&${roleId}>`,
+            allowed_mentions: { roles: [roleId] }
+        } : {}),
         embeds: [{
             title,
             description: `A net change of **${isLogin ? '+' : '-'}${log.count} player(s)** was detected.`,
@@ -250,7 +261,7 @@ function sendDiscordWebhook(log, webhookUrl) {
         }]
     };
 
-    webhookQueue.push({ url: webhookUrl, payload: embed });
+    webhookQueue.push({ url: webhookUrl, payload });
     processWebhookQueue();
 }
 
