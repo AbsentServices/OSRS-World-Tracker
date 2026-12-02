@@ -6,9 +6,9 @@
     <title>OSRS World Tracker</title>
     <link rel="icon" type="image/png" href="/images/icon.png">
     <link rel="apple-touch-icon" href="/images/icon-192.png">
-    <link rel="manifest" href="/public/manifest.json">
+    <link rel="manifest" href="public/manifest.json">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
@@ -16,15 +16,23 @@
         ::-webkit-scrollbar-thumb:hover { background: #64748b; }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen">
-    <div class="max-w-7xl mx-auto p-6 space-y-6">
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+    <!-- Copy Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs shadow-lg">
+        Copied command!
+    </div>
+
+    <div class="max-w-7xl mx-auto p-6 space-y-6 flex-grow w-full">
         <!-- Header -->
         <header class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-700 pb-4 gap-4">
             <div>
-                <h1 class="text-3xl font-bold text-amber-500 tracking-tight">OSRS World Population Tracker</h1>
+                <h1 class="text-3xl font-bold text-amber-500 tracking-tight">OSRS World Tracker</h1>
                 <p class="text-slate-400 text-sm">Real-time net login/logout monitor & server list</p>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+                <button id="alerts-toggle" onclick="toggleAlerts()" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-full text-xs font-semibold transition-colors">
+                    🔕 Alerts Off
+                </button>
                 <span id="last-sync" class="text-xs text-slate-400 hidden sm:inline">Syncing...</span>
                 <div id="status" class="px-3 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-full text-xs font-semibold">
                     Connecting...
@@ -61,6 +69,12 @@
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                 </div>
             </div>
+        </div>
+
+        <!-- Pinned Quick-Hop Bar -->
+        <div id="pinned-bar" class="hidden bg-slate-800 border border-slate-700/80 rounded-lg px-4 py-3 shadow-md flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-amber-400 font-semibold mr-1">⭐ Quick Hop:</span>
+            <div id="pinned-chips" class="flex flex-wrap gap-2"></div>
         </div>
 
         <!-- Leaderboards & Records Bar -->
@@ -100,10 +114,17 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Feed Column -->
             <div class="bg-slate-800 rounded-lg p-5 border border-slate-700 shadow-lg flex flex-col h-[600px]">
-                <h2 class="text-lg font-semibold mb-4 text-amber-400 flex items-center justify-between">
-                    <span>Live Feed & Alerts</span>
-                    <span class="text-xs font-normal text-slate-400">Spikes & Crashes</span>
-                </h2>
+                <div class="flex items-center justify-between mb-4 gap-2">
+                    <h2 class="text-lg font-semibold text-amber-400">Live Feed</h2>
+                    <div class="flex items-center gap-2 text-xs">
+                        <button id="pause-feed-btn" onclick="toggleFeedPause()" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+                            Pause
+                        </button>
+                        <button onclick="clearFeed()" class="px-2.5 py-1 rounded bg-slate-700/60 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 transition-colors">
+                            Clear
+                        </button>
+                    </div>
+                </div>
                 <div id="logs-container" class="space-y-3 overflow-y-auto pr-2 flex-grow">
                     <p class="text-slate-500 text-sm">Waiting for world state changes...</p>
                 </div>
@@ -148,12 +169,29 @@
         </div>
     </div>
 
+    <!-- Copyright Footer -->
+    <footer class="border-t border-slate-800 bg-slate-950/60 mt-8 py-5 px-6">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-400">
+            <p>
+                &copy; <span id="copyright-year">2026</span> OSRS World Tracker. All rights reserved.
+            </p>
+            <p class="text-slate-500 text-center sm:text-right">
+                Old School RuneScape is a trademark of Jagex Ltd. Not affiliated with or endorsed by Jagex Ltd.
+            </p>
+        </div>
+    </footer>
+
     <script>
+        document.getElementById('copyright-year').innerText = new Date().getFullYear();
+
         const statusEl = document.getElementById('status');
         const logsContainer = document.getElementById('logs-container');
         const tableBody = document.getElementById('world-table-body');
         const searchInput = document.getElementById('world-search');
         const lastSyncEl = document.getElementById('last-sync');
+        const toastEl = document.getElementById('toast');
+        const alertsBtn = document.getElementById('alerts-toggle');
+        const pauseFeedBtn = document.getElementById('pause-feed-btn');
 
         const statWorlds = document.getElementById('stat-total-worlds');
         const statPlayers = document.getElementById('stat-total-players');
@@ -166,6 +204,9 @@
         let currentSort = { column: 'id', asc: true };
         let currentFilter = 'all';
         let pinnedWorlds = JSON.parse(localStorage.getItem('osrs_pinned_worlds')) || [];
+        let alertsEnabled = false;
+        let feedPaused = false;
+        let pausedQueue = [];
 
         const ctx = document.getElementById('populationChart').getContext('2d');
         const populationChart = new Chart(ctx, {
@@ -197,13 +238,13 @@
         fetch('/api/state')
             .then(res => res.json())
             .then(data => {
-                if(data.logs && data.logs.length > 0) renderInitialLogs(data.logs);
-                if(data.worlds) {
+                if (data.logs && data.logs.length > 0) renderInitialLogs(data.logs);
+                if (data.worlds) {
                     globalWorlds = data.worlds;
                     updateDashboard(globalWorlds);
                 }
-                if(data.history) updateChart(data.history);
-                if(data.stats) updateLeaderboards(data.stats);
+                if (data.history) updateChart(data.history);
+                if (data.stats) updateLeaderboards(data.stats);
             });
 
         function connectWebSocket() {
@@ -224,15 +265,87 @@
             ws.onmessage = (event) => {
                 const message = JSON.parse(event.data);
                 if (message.type === 'WORLD_UPDATE') {
-                    prependLog(message.data);
+                    handleIncomingLog(message.data);
                     globalWorlds = message.currentData;
                     updateDashboard(globalWorlds);
-                    if(message.history) updateChart(message.history);
-                    if(message.stats) updateLeaderboards(message.stats);
+                    if (message.history) updateChart(message.history);
+                    if (message.stats) updateLeaderboards(message.stats);
                 }
             };
         }
         connectWebSocket();
+
+        function showToast(msg) {
+            toastEl.innerText = msg;
+            toastEl.classList.remove('hidden');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => toastEl.classList.add('hidden'), 1500);
+        }
+
+        function playAlertChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioCtx();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.25);
+            } catch (_) {}
+        }
+
+        async function toggleAlerts() {
+            if (!alertsEnabled && 'Notification' in window && Notification.permission === 'default') {
+                await Notification.requestPermission();
+            }
+            alertsEnabled = !alertsEnabled;
+            alertsBtn.innerText = alertsEnabled ? '🔔 Alerts On' : '🔕 Alerts Off';
+            alertsBtn.className = alertsEnabled
+                ? 'px-3 py-1 bg-amber-500/15 text-amber-300 border border-amber-500/40 rounded-full text-xs font-semibold transition-colors'
+                : 'px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-full text-xs font-semibold transition-colors';
+            if (alertsEnabled) playAlertChime();
+        }
+
+        function triggerBrowserAlert(log) {
+            if (!alertsEnabled || log.type !== 'CRASH_DROP') return;
+            playAlertChime();
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification(`OSRS World ${log.world} Drop`, {
+                    body: `Lost ${log.count} players (${log.total} remaining) — ${log.activity}`
+                });
+            }
+        }
+
+        function toggleFeedPause() {
+            feedPaused = !feedPaused;
+            pauseFeedBtn.innerText = feedPaused ? `Resume (${pausedQueue.length})` : 'Pause';
+            if (!feedPaused && pausedQueue.length > 0) {
+                while (pausedQueue.length > 0) {
+                    prependLog(pausedQueue.shift());
+                }
+            }
+        }
+
+        function clearFeed() {
+            pausedQueue = [];
+            logsContainer.innerHTML = '<p class="text-slate-500 text-sm">Feed cleared.</p>';
+            if (feedPaused) pauseFeedBtn.innerText = 'Resume';
+        }
+
+        function handleIncomingLog(log) {
+            triggerBrowserAlert(log);
+            if (feedPaused) {
+                pausedQueue.push(log);
+                pauseFeedBtn.innerText = `Resume (${pausedQueue.length})`;
+                return;
+            }
+            prependLog(log);
+        }
 
         searchInput.addEventListener('input', () => renderTable(globalWorlds));
 
@@ -260,17 +373,33 @@
                 pinnedWorlds.push(idStr);
             }
             localStorage.setItem('osrs_pinned_worlds', JSON.stringify(pinnedWorlds));
+            renderPinnedBar(globalWorlds);
             renderTable(globalWorlds);
+        }
+
+        function renderPinnedBar(worlds) {
+            const bar = document.getElementById('pinned-bar');
+            const chips = document.getElementById('pinned-chips');
+            const activePins = pinnedWorlds.filter(id => worlds[id]);
+
+            if (activePins.length === 0) {
+                bar.classList.add('hidden');
+                return;
+            }
+
+            bar.classList.remove('hidden');
+            chips.innerHTML = activePins.map(id => {
+                const pop = worlds[id].players;
+                return `<button onclick="copyHopCommand('${id}', event)" class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors" title="Copy ::hop ${id}">
+                    <span class="font-bold text-amber-400">W${id}</span> <span class="text-slate-400">(${pop})</span>
+                </button>`;
+            }).join('');
         }
 
         function copyHopCommand(worldId, event) {
             event.stopPropagation();
             navigator.clipboard.writeText(`::hop ${worldId}`);
-            const originalText = event.currentTarget.innerText;
-            event.currentTarget.innerText = `Copied!`;
-            setTimeout(() => {
-                event.currentTarget.innerText = `W${worldId}`;
-            }, 1000);
+            showToast(`Copied ::hop ${worldId}`);
         }
 
         function updateChart(history) {
@@ -281,11 +410,11 @@
 
         function updateLeaderboards(stats) {
             statPeak.innerText = `${stats.allTimePeakPlayers.toLocaleString()} (at ${stats.peakTimestamp})`;
-            statQuietest.innerText = stats.quietestWorldToday.id !== 'None' 
-                ? `W${stats.quietestWorldToday.id} (${stats.quietestWorldToday.players} players)` 
+            statQuietest.innerText = stats.quietestWorldToday.id !== 'None'
+                ? `W${stats.quietestWorldToday.id} (${stats.quietestWorldToday.players} players)`
                 : 'None';
-            statVolatile.innerText = stats.mostVolatileWorld.id !== 'None' 
-                ? `W${stats.mostVolatileWorld.id} (Δ ${stats.mostVolatileWorld.netChange})` 
+            statVolatile.innerText = stats.mostVolatileWorld.id !== 'None'
+                ? `W${stats.mostVolatileWorld.id} (Δ ${stats.mostVolatileWorld.netChange})`
                 : 'None';
         }
 
@@ -309,12 +438,13 @@
 
             statPlayers.innerText = totalPlayers.toLocaleString();
             statBusiest.innerText = busiestId;
+            renderPinnedBar(worlds);
             renderTable(worlds);
         }
 
         function prependLog(log) {
             if (logsContainer.children[0]?.tagName === 'P') logsContainer.innerHTML = '';
-            
+
             const isLogin = log.type === 'LOGIN';
             const isCrash = log.type === 'CRASH_DROP';
 
@@ -324,7 +454,7 @@
 
             const card = document.createElement('div');
             card.className = `p-3 rounded border text-xs flex justify-between items-center ${bgClass}`;
-            
+
             card.innerHTML = `
                 <div>
                     <span class="font-bold">World ${log.world}</span>
@@ -340,7 +470,7 @@
 
         function renderInitialLogs(logs) {
             logsContainer.innerHTML = '';
-            logs.forEach(log => prependLog(log));
+            logs.slice().reverse().forEach(log => prependLog(log));
         }
 
         function sortTable(column) {
@@ -356,11 +486,11 @@
         function renderTable(worlds) {
             const query = searchInput.value.toLowerCase();
             tableBody.innerHTML = '';
-            
+
             let keys = Object.keys(worlds).filter(id => {
                 const w = worlds[id];
-                const matchesSearch = id.includes(query) || 
-                                      w.activity.toLowerCase().includes(query) || 
+                const matchesSearch = id.includes(query) ||
+                                      w.activity.toLowerCase().includes(query) ||
                                       w.location.toLowerCase().includes(query);
 
                 if (!matchesSearch) return false;
@@ -397,7 +527,7 @@
                 const w = worlds[id];
                 const isPinned = pinnedWorlds.includes(String(id));
                 const capacityPercent = Math.min(Math.round((w.players / 2000) * 100), 100);
-                
+
                 let playerColor = 'text-emerald-400';
                 let barColor = 'bg-emerald-500';
                 if (w.players >= 1850) {

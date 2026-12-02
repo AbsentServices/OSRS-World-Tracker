@@ -1,5 +1,5 @@
 {
-  "name": "OSRS World Population Tracker",
+  "name": "OSRS World Tracker",
   "short_name": "OSRS Tracker",
   "description": "Real-time Old School RuneScape world population, net login/logout monitor, and server list.",
   "start_url": "/",

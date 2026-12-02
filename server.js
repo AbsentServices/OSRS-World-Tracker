@@ -29,14 +29,18 @@ if (!DISCORD_WEBHOOK_URL) {
 let previousWorldData = {};
 let activityLogs = [];
 let populationHistory = [];
+let currentStatDate = new Date().toDateString();
 
-// Leaderboards & Records State
-let trackerStats = {
-    allTimePeakPlayers: 0,
-    peakTimestamp: 'None',
-    quietestWorldToday: { id: 'None', players: 9999, activity: '' },
-    mostVolatileWorld: { id: 'None', netChange: 0, activity: '' }
-};
+function createFreshStats() {
+    return {
+        allTimePeakPlayers: 0,
+        peakTimestamp: 'None',
+        quietestWorldToday: { id: 'None', players: 9999, activity: '' },
+        mostVolatileWorld: { id: 'None', netChange: 0, activity: '' }
+    };
+}
+
+let trackerStats = createFreshStats();
 
 const webhookQueue = [];
 let isProcessingQueue = false;
@@ -65,7 +69,7 @@ async function processWebhookQueue() {
 }
 
 const F2P_WORLDS = new Set([
-    301, 308, 316, 326, 335, 371, 372, 379, 380, 381, 382, 383, 384, 385, 
+    301, 308, 316, 326, 335, 371, 372, 379, 380, 381, 382, 383, 384, 385,
     393, 394, 433, 434, 435, 436, 437, 469, 475, 476, 483, 501, 562, 563, 571
 ]);
 
@@ -91,8 +95,8 @@ async function fetchWorldData() {
             const cells = $(row).find('td');
             if (cells.length < 5) return;
 
-            const worldCellText = $(cells[0]).text().trim(); 
-            const typeText = $(cells[3]).text().trim().toLowerCase(); 
+            const worldCellText = $(cells[0]).text().trim();
+            const typeText = $(cells[3]).text().trim().toLowerCase();
             const activityText = $(cells[4]).text().trim().toLowerCase();
 
             if (typeText.includes('free')) return;
@@ -131,16 +135,20 @@ async function fetchWorldData() {
 }
 
 function updateHistoryAndLeaderboards(currentData) {
+    const today = new Date().toDateString();
+    if (today !== currentStatDate) {
+        currentStatDate = today;
+        trackerStats = createFreshStats();
+    }
+
     const totalPlayers = Object.values(currentData).reduce((acc, w) => acc + w.players, 0);
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    // Track Peak Online Record
     if (totalPlayers > trackerStats.allTimePeakPlayers) {
         trackerStats.allTimePeakPlayers = totalPlayers;
         trackerStats.peakTimestamp = timestamp;
     }
 
-    // Track Quietest World
     let quietest = { id: 'None', players: 9999, activity: '' };
     for (const [id, data] of Object.entries(currentData)) {
         if (data.players < quietest.players && data.players > 0) {
@@ -161,16 +169,15 @@ function detectChanges(currentData) {
             const prevCount = previousWorldData[worldId].players;
             const diff = data.players - prevCount;
 
-            // Track Most Volatile World Leaderboard entry
             if (Math.abs(diff) > Math.abs(trackerStats.mostVolatileWorld.netChange)) {
                 trackerStats.mostVolatileWorld = { id: worldId, netChange: Math.abs(diff), activity: data.activity };
             }
 
-            // Login Spike
             if (diff >= 5) {
                 const logEntry = {
                     timestamp,
                     world: worldId,
+                    location: data.location,
                     type: 'LOGIN',
                     count: diff,
                     total: data.players,
@@ -187,11 +194,11 @@ function detectChanges(currentData) {
                 }
             }
 
-            // Crash / Sudden Drop
             if (diff <= -25) {
                 const crashEntry = {
                     timestamp,
                     world: worldId,
+                    location: data.location,
                     type: 'CRASH_DROP',
                     count: Math.abs(diff),
                     total: data.players,
@@ -214,7 +221,7 @@ function detectChanges(currentData) {
 function sendDiscordWebhook(log, webhookUrl) {
     const isCrash = log.type === 'CRASH_DROP';
     const isLogin = log.type === 'LOGIN';
-    
+
     let color = 0xFFA500;
     let title = `📊 Player Update on World ${log.world}`;
     if (isLogin) {
