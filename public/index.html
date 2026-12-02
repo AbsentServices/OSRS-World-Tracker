@@ -6,7 +6,7 @@
     <title>OSRS World Tracker</title>
     <link rel="icon" type="image/png" href="/images/icon.png">
     <link rel="apple-touch-icon" href="/images/icon-192.png">
-    <link rel="manifest" href="public/manifest.json">
+    <link rel="manifest" href="/manifest.json">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <style>
@@ -22,6 +22,99 @@
         Copied command!
     </div>
 
+    <!-- Multi-Server Admin Modal -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl max-w-3xl w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div>
+                    <h2 class="text-lg font-bold text-amber-400">Multi-Server Discord Webhook Manager</h2>
+                    <p class="text-xs text-slate-400">Add, edit, or remove webhooks and ping roles across multiple Discord servers</p>
+                </div>
+                <button onclick="closeAdminModal()" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-2 py-1">✕</button>
+            </div>
+
+            <!-- Auth Row -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-slate-900/60 p-4 rounded-lg border border-slate-700/70">
+                <div class="sm:col-span-2">
+                    <label for="admin-key-input" class="block text-xs font-medium text-slate-300 mb-1">Admin Key (`admin-key`)</label>
+                    <input type="password" id="admin-key-input" placeholder="Enter ADMIN_API_KEY..."
+                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                </div>
+                <button onclick="loadAdminTargets()" id="admin-unlock-btn"
+                    class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs py-2 px-4 rounded transition-colors">
+                    Load Servers
+                </button>
+            </div>
+
+            <div id="admin-status-msg" class="text-xs text-slate-400 hidden"></div>
+
+            <!-- Admin Workspace -->
+            <div id="admin-workspace" class="space-y-5 hidden">
+                <div>
+                    <label for="admin-operator-input" class="block text-xs font-medium text-slate-300 mb-1">Updated By (Your Name / Handle)</label>
+                    <input type="text" id="admin-operator-input" placeholder="e.g. Absent"
+                        class="w-full sm:w-64 bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                </div>
+
+                <!-- Add New Discord Server Target -->
+                <div class="bg-slate-900/60 border border-slate-700/80 rounded-lg p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-semibold text-amber-400">+ Add Discord Server Target</span>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                            <input type="checkbox" id="new-target-enabled" checked class="rounded accent-amber-500">
+                            Enabled
+                        </label>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Discord Server / Channel Label</label>
+                            <input type="text" id="new-target-name" placeholder="e.g. Cosmic Order - Crash Alerts"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Alert Event Type</label>
+                            <select id="new-target-event" onchange="syncNewDefaultDiff()"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                                <option value="CRASH_DROP">🚨 World Crash / Drop (CRASH_DROP)</option>
+                                <option value="LOGIN">📈 Player Spike (LOGIN)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Discord Webhook URL</label>
+                        <input type="url" id="new-target-url" placeholder="https://discord.com/api/webhooks/..."
+                            class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Ping Role ID (Optional)</label>
+                            <input type="text" id="new-target-role" placeholder="e.g. 123456789012345678"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Min Player Diff Threshold</label>
+                            <input type="number" min="1" id="new-target-diff" value="25"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button onclick="addAdminTarget()" class="px-4 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors">
+                            Add Server Target
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Saved Targets List -->
+                <div class="space-y-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Configured Discord Servers</h3>
+                    <div id="admin-targets-list" class="space-y-3">
+                        <p class="text-xs text-slate-500">No Discord server targets configured yet.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="max-w-7xl mx-auto p-6 space-y-6 flex-grow w-full">
         <!-- Header -->
         <header class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-700 pb-4 gap-4">
@@ -30,6 +123,9 @@
                 <p class="text-slate-400 text-sm">Real-time net login/logout monitor & server list</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
+                <button onclick="openAdminModal()" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 rounded-full text-xs font-semibold transition-colors">
+                    ⚙️ Admin
+                </button>
                 <button id="alerts-toggle" onclick="toggleAlerts()" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-full text-xs font-semibold transition-colors">
                     🔕 Alerts Off
                 </button>
@@ -173,7 +269,7 @@
     <footer class="border-t border-slate-800 bg-slate-950/60 mt-8 py-5 px-6">
         <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-400">
             <p>
-                &copy; <span id="copyright-year">2026</span> OSRS World Tracker. All rights reserved.
+                &copy; <span id="copyright-year">2026</span> Absent Services. All rights reserved.
             </p>
             <p class="text-slate-500 text-center sm:text-right">
                 Old School RuneScape is a trademark of Jagex Ltd. Not affiliated with or endorsed by Jagex Ltd.
@@ -193,6 +289,13 @@
         const alertsBtn = document.getElementById('alerts-toggle');
         const pauseFeedBtn = document.getElementById('pause-feed-btn');
 
+        const adminModal = document.getElementById('admin-modal');
+        const adminKeyInput = document.getElementById('admin-key-input');
+        const adminOperatorInput = document.getElementById('admin-operator-input');
+        const adminStatusMsg = document.getElementById('admin-status-msg');
+        const adminWorkspaceEl = document.getElementById('admin-workspace');
+        const adminTargetsListEl = document.getElementById('admin-targets-list');
+
         const statWorlds = document.getElementById('stat-total-worlds');
         const statPlayers = document.getElementById('stat-total-players');
         const statBusiest = document.getElementById('stat-busiest-world');
@@ -207,6 +310,263 @@
         let alertsEnabled = false;
         let feedPaused = false;
         let pausedQueue = [];
+
+        function escapeAttr(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function openAdminModal() {
+            const savedOperator = sessionStorage.getItem('osrs_admin_operator') || '';
+            if (savedOperator && !adminOperatorInput.value) adminOperatorInput.value = savedOperator;
+            adminModal.classList.remove('hidden');
+            adminKeyInput.focus();
+        }
+
+        function closeAdminModal() {
+            adminModal.classList.add('hidden');
+        }
+
+        function setAdminStatus(text, isError = false) {
+            adminStatusMsg.textContent = text;
+            adminStatusMsg.className = `text-xs ${isError ? 'text-rose-400' : 'text-emerald-400'}`;
+            adminStatusMsg.classList.remove('hidden');
+        }
+
+        function syncNewDefaultDiff() {
+            const ev = document.getElementById('new-target-event').value;
+            const diffInput = document.getElementById('new-target-diff');
+            diffInput.value = ev === 'CRASH_DROP' ? '25' : '10';
+        }
+
+        function renderAdminTargets(targets) {
+            if (!targets || targets.length === 0) {
+                adminTargetsListEl.innerHTML = '<p class="text-xs text-slate-500">No Discord server targets configured yet.</p>';
+                return;
+            }
+
+            adminTargetsListEl.innerHTML = targets.map((t) => {
+                const badgeClass = t.event_type === 'CRASH_DROP'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+                const badgeLabel = t.event_type === 'CRASH_DROP' ? '🚨 Crash Drop' : '📈 Player Spike';
+
+                return `
+                    <div class="bg-slate-900/50 border border-slate-700/80 rounded-lg p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeClass}">${badgeLabel}</span>
+                                <span class="text-xs font-semibold text-slate-200">${escapeAttr(t.server_name)}</span>
+                            </div>
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                                <input type="checkbox" id="target-enabled-${t.id}" ${t.enabled ? 'checked' : ''} class="rounded accent-amber-500">
+                                Enabled
+                            </label>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Server / Channel Name</label>
+                                <input type="text" id="target-name-${t.id}" value="${escapeAttr(t.server_name)}"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Event Type</label>
+                                <select id="target-event-${t.id}"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                                    <option value="CRASH_DROP" ${t.event_type === 'CRASH_DROP' ? 'selected' : ''}>CRASH_DROP</option>
+                                    <option value="LOGIN" ${t.event_type === 'LOGIN' ? 'selected' : ''}>LOGIN</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Discord Webhook URL</label>
+                            <input type="url" id="target-url-${t.id}" value="${escapeAttr(t.webhook_url)}"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Ping Role ID (Optional)</label>
+                                <input type="text" id="target-role-${t.id}" value="${escapeAttr(t.role_id)}" placeholder="e.g. 123456789012345678"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Min Player Diff Threshold</label>
+                                <input type="number" min="1" id="target-diff-${t.id}" value="${escapeAttr(t.min_diff)}"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span class="text-[11px] text-slate-500">Updated by ${escapeAttr(t.updated_by || 'admin')} (${escapeAttr(t.updated_at || '')})</span>
+                            <div class="flex items-center gap-2">
+                                <button onclick="deleteAdminTarget(${t.id})" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-rose-950/70 text-rose-300 border border-slate-700 text-xs font-semibold transition-colors">
+                                    Delete
+                                </button>
+                                <button onclick="saveAdminTarget(${t.id})" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors">
+                                    Save Changes
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadAdminTargets() {
+            const key = adminKeyInput.value.trim();
+            if (!key) {
+                setAdminStatus('Please enter your ADMIN_API_KEY first.', true);
+                return;
+            }
+
+            setAdminStatus('Loading Discord server configurations...');
+            try {
+                const res = await fetch('/api/admin/webhooks', {
+                    headers: { 'admin-key': key }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    adminWorkspaceEl.classList.add('hidden');
+                    setAdminStatus(data.error || `Request failed (${res.status})`, true);
+                    return;
+                }
+
+                adminWorkspaceEl.classList.remove('hidden');
+                renderAdminTargets(data.targets || []);
+                setAdminStatus('Discord server targets loaded from database.');
+            } catch (err) {
+                setAdminStatus(`Network error: ${err.message}`, true);
+            }
+        }
+
+        async function addAdminTarget() {
+            const key = adminKeyInput.value.trim();
+            if (!key) {
+                setAdminStatus('Missing ADMIN_API_KEY.', true);
+                return;
+            }
+
+            const operator = adminOperatorInput.value.trim() || 'admin';
+            sessionStorage.setItem('osrs_admin_operator', operator);
+
+            const body = {
+                server_name: document.getElementById('new-target-name').value.trim() || 'Discord Server',
+                event_type: document.getElementById('new-target-event').value,
+                webhook_url: document.getElementById('new-target-url').value.trim(),
+                role_id: document.getElementById('new-target-role').value.trim(),
+                min_diff: parseInt(document.getElementById('new-target-diff').value, 10) || 1,
+                enabled: document.getElementById('new-target-enabled').checked,
+                updated_by: operator
+            };
+
+            if (!body.webhook_url) {
+                setAdminStatus('Please enter a Discord Webhook URL.', true);
+                return;
+            }
+
+            setAdminStatus('Adding Discord server target...');
+            try {
+                const res = await fetch('/api/admin/webhooks', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'admin-key': key
+                    },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    setAdminStatus(data.error || `Add failed (${res.status})`, true);
+                    return;
+                }
+
+                document.getElementById('new-target-name').value = '';
+                document.getElementById('new-target-url').value = '';
+                document.getElementById('new-target-role').value = '';
+                await loadAdminTargets();
+                setAdminStatus('Added new Discord server target.');
+                showToast('Added Discord server');
+            } catch (err) {
+                setAdminStatus(`Network error: ${err.message}`, true);
+            }
+        }
+
+        async function saveAdminTarget(id) {
+            const key = adminKeyInput.value.trim();
+            if (!key) {
+                setAdminStatus('Missing ADMIN_API_KEY.', true);
+                return;
+            }
+
+            const operator = adminOperatorInput.value.trim() || 'admin';
+            sessionStorage.setItem('osrs_admin_operator', operator);
+
+            const body = {
+                server_name: document.getElementById(`target-name-${id}`).value.trim() || 'Discord Server',
+                event_type: document.getElementById(`target-event-${id}`).value,
+                webhook_url: document.getElementById(`target-url-${id}`).value.trim(),
+                role_id: document.getElementById(`target-role-${id}`).value.trim(),
+                min_diff: parseInt(document.getElementById(`target-diff-${id}`).value, 10) || 1,
+                enabled: document.getElementById(`target-enabled-${id}`).checked,
+                updated_by: operator
+            };
+
+            setAdminStatus(`Saving target #${id}...`);
+            try {
+                const res = await fetch(`/api/admin/webhooks/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'admin-key': key
+                    },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    setAdminStatus(data.error || `Save failed (${res.status})`, true);
+                    return;
+                }
+
+                await loadAdminTargets();
+                setAdminStatus(`Saved target #${id}.`);
+                showToast('Saved server target');
+            } catch (err) {
+                setAdminStatus(`Network error: ${err.message}`, true);
+            }
+        }
+
+        async function deleteAdminTarget(id) {
+            const key = adminKeyInput.value.trim();
+            if (!key) {
+                setAdminStatus('Missing ADMIN_API_KEY.', true);
+                return;
+            }
+
+            setAdminStatus(`Deleting target #${id}...`);
+            try {
+                const res = await fetch(`/api/admin/webhooks/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'admin-key': key }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    setAdminStatus(data.error || `Delete failed (${res.status})`, true);
+                    return;
+                }
+
+                await loadAdminTargets();
+                setAdminStatus(`Deleted target #${id}.`);
+                showToast('Removed server target');
+            } catch (err) {
+                setAdminStatus(`Network error: ${err.message}`, true);
+            }
+        }
 
         const ctx = document.getElementById('populationChart').getContext('2d');
         const populationChart = new Chart(ctx, {

@@ -7,26 +7,27 @@ const cors = require('cors');
 const path = require('path');
 require('dotenv').config();
 
+const {
+    getAllTargets,
+    getEnabledTargetsByEvent,
+    createTarget,
+    updateTarget,
+    deleteTarget
+} = require('./db');
+
 const app = express();
 app.use(cors());
+app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-// Custom Webhook Filters / Endpoints
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
-const DISCORD_CRASH_WEBHOOK = process.env.DISCORD_CRASH_WEBHOOK || DISCORD_WEBHOOK_URL;
-const DISCORD_SPIKE_WEBHOOK = process.env.DISCORD_SPIKE_WEBHOOK || DISCORD_WEBHOOK_URL;
-
-const DISCORD_CRASH_ROLE_ID = process.env.DISCORD_CRASH_ROLE_ID || '';
-const DISCORD_SPIKE_ROLE_ID = process.env.DISCORD_SPIKE_ROLE_ID || '';
-
-const ALERT_THRESHOLD = parseInt(process.env.ALERT_THRESHOLD || '10', 10);
 const POLL_INTERVAL = parseInt(process.env.POLL_INTERVAL_MS || '30000', 10);
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 
-if (!DISCORD_WEBHOOK_URL) {
-    console.warn('⚠️ Warning: DISCORD_WEBHOOK_URL is not set in .env. Discord alerts are disabled.');
+if (!ADMIN_API_KEY) {
+    console.warn('⚠️ Warning: ADMIN_API_KEY is not set in .env. Admin webhook routes are disabled.');
 }
 
 let previousWorldData = {};
@@ -164,8 +165,18 @@ function updateHistoryAndLeaderboards(currentData) {
     if (populationHistory.length > 50) populationHistory.shift();
 }
 
+function dispatchToMatchingTargets(logEntry, targets, magnitude) {
+    for (const target of targets) {
+        if (magnitude >= target.min_diff) {
+            sendDiscordWebhook(logEntry, target.webhook_url, target.role_id);
+        }
+    }
+}
+
 function detectChanges(currentData) {
     const timestamp = new Date().toLocaleTimeString();
+    const spikeTargets = getEnabledTargetsByEvent('LOGIN');
+    const crashTargets = getEnabledTargetsByEvent('CRASH_DROP');
 
     for (const [worldId, data] of Object.entries(currentData)) {
         if (previousWorldData[worldId]) {
@@ -191,10 +202,7 @@ function detectChanges(currentData) {
                 if (activityLogs.length > 200) activityLogs.pop();
 
                 broadcast({ type: 'WORLD_UPDATE', data: logEntry, currentData, history: populationHistory, stats: trackerStats });
-
-                if (diff >= ALERT_THRESHOLD && DISCORD_SPIKE_WEBHOOK) {
-                    sendDiscordWebhook(logEntry, DISCORD_SPIKE_WEBHOOK);
-                }
+                dispatchToMatchingTargets(logEntry, spikeTargets, diff);
             }
 
             if (diff <= -25) {
@@ -212,31 +220,24 @@ function detectChanges(currentData) {
                 if (activityLogs.length > 200) activityLogs.pop();
 
                 broadcast({ type: 'WORLD_UPDATE', data: crashEntry, currentData, history: populationHistory, stats: trackerStats });
-
-                if (DISCORD_CRASH_WEBHOOK) {
-                    sendDiscordWebhook(crashEntry, DISCORD_CRASH_WEBHOOK);
-                }
+                dispatchToMatchingTargets(crashEntry, crashTargets, Math.abs(diff));
             }
         }
     }
 }
 
-function sendDiscordWebhook(log, webhookUrl) {
+function sendDiscordWebhook(log, webhookUrl, roleId = '') {
     const isCrash = log.type === 'CRASH_DROP';
     const isLogin = log.type === 'LOGIN';
 
     let color = 0xFFA500;
     let title = `📊 Player Update on World ${log.world}`;
-    let roleId = '';
-
     if (isLogin) {
         color = 0x4CAF50;
         title = `📈 Player Spike on World ${log.world}`;
-        roleId = DISCORD_SPIKE_ROLE_ID;
     } else if (isCrash) {
         color = 0xF44336;
         title = `🚨 Potential World Crash / Lag Drop on World ${log.world}`;
-        roleId = DISCORD_CRASH_ROLE_ID;
     }
 
     const payload = {
@@ -273,8 +274,63 @@ function broadcast(payload) {
     });
 }
 
+function requireAdmin(req, res, next) {
+    if (!ADMIN_API_KEY) {
+        return res.status(503).json({ error: 'ADMIN_API_KEY is not configured in .env' });
+    }
+    const token = req.headers['admin-key'] || req.headers['x-admin-key'];
+    if (token !== ADMIN_API_KEY) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+    next();
+}
+
 app.get('/api/state', (req, res) => {
     res.json({ worlds: previousWorldData, logs: activityLogs, history: populationHistory, stats: trackerStats });
+});
+
+app.get('/api/admin/webhooks', requireAdmin, (req, res) => {
+    res.json({ targets: getAllTargets() });
+});
+
+app.post('/api/admin/webhooks', requireAdmin, (req, res) => {
+    const { server_name, event_type, webhook_url, role_id, min_diff, enabled, updated_by } = req.body || {};
+    if (!['LOGIN', 'CRASH_DROP'].includes(event_type)) {
+        return res.status(400).json({ error: 'Invalid event_type' });
+    }
+    if (!webhook_url || !webhook_url.trim()) {
+        return res.status(400).json({ error: 'webhook_url is required' });
+    }
+    const created = createTarget({ server_name, event_type, webhook_url, role_id, min_diff, enabled, updated_by });
+    res.status(201).json({ target: created });
+});
+
+app.put('/api/admin/webhooks/:id', requireAdmin, (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid target id' });
+    }
+    const { server_name, event_type, webhook_url, role_id, min_diff, enabled, updated_by } = req.body || {};
+    if (!['LOGIN', 'CRASH_DROP'].includes(event_type)) {
+        return res.status(400).json({ error: 'Invalid event_type' });
+    }
+    const updated = updateTarget(id, { server_name, event_type, webhook_url, role_id, min_diff, enabled, updated_by });
+    if (!updated) {
+        return res.status(404).json({ error: 'Target not found' });
+    }
+    res.json({ target: updated });
+});
+
+app.delete('/api/admin/webhooks/:id', requireAdmin, (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid target id' });
+    }
+    const deleted = deleteTarget(id);
+    if (!deleted) {
+        return res.status(404).json({ error: 'Target not found' });
+    }
+    res.json({ deleted: true, id });
 });
 
 setInterval(fetchWorldData, POLL_INTERVAL);

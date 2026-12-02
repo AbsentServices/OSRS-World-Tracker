@@ -1,4 +1,26 @@
+# Dependencies
 node_modules/
+
+# Environment variables & secrets
 .env
+.env.*
+!.env.example
+
+# SQLite database files (including WAL & SHM journal files)
+database/*.db
+database/*.db-wal
+database/*.db-shm
+*.db
+*.db-wal
+*.db-shm
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editor files
 .DS_Store
-npm-debug.log
+Thumbs.db
+.vscode/
+.idea/
